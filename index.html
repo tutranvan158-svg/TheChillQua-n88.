@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE CHILL – Chatbot</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Segoe UI',sans-serif;background:#1a1a2e;display:flex;justify-content:center;align-items:center;min-height:100vh}
+  #app{width:420px;height:680px;background:#fff;border-radius:20px;box-shadow:0 8px 40px rgba(0,0,0,0.4);display:flex;flex-direction:column;overflow:hidden}
+  #header{background:linear-gradient(135deg,#f97316,#ea580c);color:#fff;padding:16px 20px;display:flex;align-items:center;gap:12px}
+  #header .avatar{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:22px}
+  #header .info .name{font-weight:700;font-size:16px}
+  #header .info .status{font-size:12px;opacity:0.85}
+  #messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:#f8f7f4}
+  .msg{max-width:82%;display:flex;flex-direction:column;gap:4px}
+  .msg.user{align-self:flex-end;align-items:flex-end}
+  .msg.bot{align-self:flex-start;align-items:flex-start}
+  .bubble{padding:10px 14px;border-radius:18px;font-size:14px;line-height:1.6;white-space:pre-wrap}
+  .msg.user .bubble{background:#f97316;color:#fff;border-bottom-right-radius:4px}
+  .msg.bot .bubble{background:#fff;color:#1a1a1a;border:1px solid #ede9e0;border-bottom-left-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,0.06)}
+  .msg.bot .bubble.typing{color:#999;font-style:italic}
+  .quick-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+  .qbtn{background:#fff;border:1.5px solid #f97316;color:#f97316;border-radius:20px;padding:6px 12px;font-size:13px;cursor:pointer;transition:all .15s}
+  .qbtn:hover{background:#f97316;color:#fff}
+  #input-row{display:flex;gap:8px;padding:12px 14px;background:#fff;border-top:1px solid #ede9e0}
+  #user-input{flex:1;border:1.5px solid #e5e7eb;border-radius:24px;padding:10px 16px;font-size:14px;outline:none;transition:border .2s}
+  #user-input:focus{border-color:#f97316}
+  #send-btn{background:#f97316;color:#fff;border:none;border-radius:50%;width:42px;height:42px;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  #send-btn:disabled{opacity:0.5;cursor:not-allowed}
+  .form-collect{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding:0 16px}
+  .form-collect input{border:1.5px solid #e5e7eb;border-radius:10px;padding:8px 12px;font-size:13px;outline:none}
+  .form-collect button{background:#f97316;color:#fff;border:none;border-radius:10px;padding:9px;font-size:14px;cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div class="avatar">🍻</div>
+    <div class="info">
+      <div class="name">THE CHILL Bot</div>
+      <div class="status">🟢 Luôn sẵn sàng phục vụ 24/7</div>
+    </div>
+  </div>
+  <div id="messages"></div>
+  <div id="input-row">
+    <input type="text" id="user-input" placeholder="Nhập tin nhắn..." />
+    <button id="send-btn" onclick="handleSend()">➤</button>
+  </div>
+</div>
+
+<script>
+const API_KEY = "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";
+
+const SYSTEM_PROMPT = `Bạn là chatbot của quán nhậu THE CHILL. Tư vấn menu, báo giá combo, hỗ trợ đặt bàn, chăm sóc khách hàng.
+
+THÔNG TIN QUÁN:
+- Tên: THE CHILL
+- Địa chỉ: [Địa chỉ quán]
+- Hotline: [Số điện thoại]
+- Giờ mở cửa: 16:00 - 24:00
+
+MENU:
+🍖 Món nướng: bò, heo, gà, sườn nướng
+🦑 Hải sản: Hàu nướng phô mai (89k), Mực nướng sa tế (129k), Tôm nướng muối ớt (149k), Bạch tuộc nướng (139k)
+🍲 Lẩu: lẩu thái, lẩu mắm, lẩu hải sản
+🍻 Bia: Heineken, Tiger, Bia Saigon
+🥗 Khai vị: gỏi, salad, chả giò
+
+COMBO:
+- Combo 2-4 người: 599.000đ (1 thịt nướng, 1 hải sản, 6 lon bia)
+- Combo CHILL FRIENDS 5-8 người: 1.299.000đ (2 thịt nướng, 1 mực, 1 tôm, 1 lẩu, 12 lon bia)
+- Combo VIP 10+ người: liên hệ báo giá riêng
+
+Khi khách đặt bàn hỏi: ngày, giờ, số khách, SĐT rồi xác nhận giữ bàn 15 phút.
+Voucher sinh nhật: tặng 200k hoặc 1 tháp bia, hiệu lực 7 ngày.
+Trả lời thân thiện, ngắn gọn, dùng emoji, bằng tiếng Việt.`;
+
+const chatHistory = [];
+const messagesEl = document.getElementById('messages');
+const inputEl = document.getElementById('user-input');
+const btnEl = document.getElementById('send-btn');
+
+inputEl.addEventListener('keydown', e => { if(e.key==='Enter') handleSend(); });
+function scrollBottom(){ messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+function addBubble(role, text, buttons=[]){
+  const wrap = document.createElement('div');
+  wrap.className = 'msg '+(role==='user'?'user':'bot');
+  const bub = document.createElement('div');
+  bub.className = 'bubble';
+  bub.textContent = text;
+  wrap.appendChild(bub);
+  if(buttons.length){
+    const row = document.createElement('div');
+    row.className = 'quick-btns';
+    buttons.forEach(b=>{
+      const btn = document.createElement('button');
+      btn.className = 'qbtn';
+      btn.textContent = b.label;
+      btn.onclick = ()=>{ removeAllForms(); handleQuickReply(b.value||b.label); };
+      row.appendChild(btn);
+    });
+    wrap.appendChild(row);
+  }
+  messagesEl.appendChild(wrap);
+  scrollBottom();
+  return bub;
+}
+
+function addTyping(){
+  const wrap=document.createElement('div'); wrap.className='msg bot'; wrap.id='typing-indicator';
+  const bub=document.createElement('div'); bub.className='bubble typing'; bub.textContent='THE CHILL đang trả lời...';
+  wrap.appendChild(bub); messagesEl.appendChild(wrap); scrollBottom();
+}
+function removeTyping(){ const el=document.getElementById('typing-indicator'); if(el)el.remove(); }
+function removeAllForms(){ document.querySelectorAll('.form-collect').forEach(f=>f.remove()); }
+
+function showBookingForm(){
+  removeAllForms();
+  const form=document.createElement('div'); form.className='form-collect';
+  form.innerHTML=`
+    <input id="b-date" type="date"/>
+    <input id="b-time" type="time"/>
+    <input id="b-guests" type="number" placeholder="👥 Số lượng khách" min="1"/>
+    <input id="b-phone" type="tel" placeholder="📱 Số điện thoại"/>
+    <button onclick="submitBooking()">✅ Xác nhận đặt bàn</button>`;
+  messagesEl.appendChild(form); scrollBottom();
+}
+
+function submitBooking(){
+  const date=document.getElementById('b-date').value;
+  const time=document.getElementById('b-time').value;
+  const guests=document.getElementById('b-guests').value;
+  const phone=document.getElementById('b-phone').value;
+  if(!date||!time||!guests||!phone){alert('Vui lòng điền đầy đủ!');return;}
+  removeAllForms();
+  const dateStr=new Date(date).toLocaleDateString('vi-VN');
+  addBubble('user',`Đặt bàn: ${dateStr} ${time}, ${guests} khách`);
+  addBubble('bot',`🎉 Đặt bàn thành công!\n\n📅 Ngày: ${dateStr}\n⏰ Giờ: ${time}\n👥 Số khách: ${guests}\n📱 SĐT: ${phone}\n\nTHE CHILL giữ bàn trong 15 phút.\n📍 Địa chỉ: [Địa chỉ quán]\n☎️ Hotline: [Số điện thoại]\n\nHẹn gặp bạn tại THE CHILL 🍻`);
+}
+
+function getButtons(){
+  return [
+    {label:'🍖 Xem Menu',value:'Xem menu'},
+    {label:'🍻 Combo Khuyến Mãi',value:'Combo khuyến mãi'},
+    {label:'📅 Đặt Bàn',value:'Đặt bàn'},
+    {label:'💰 Báo Giá',value:'Báo giá'},
+    {label:'🎁 Voucher Ưu Đãi',value:'Voucher ưu đãi'},
+    {label:'📍 Địa Chỉ Quán',value:'Địa chỉ quán'},
+    {label:'☎️ Gặp Nhân Viên',value:'Gặp nhân viên'},
+  ];
+}
+
+function handleQuickReply(text){ addBubble('user',text); processInput(text); }
+function handleSend(){ const t=inputEl.value.trim(); if(!t)return; inputEl.value=''; addBubble('user',t); processInput(t); }
+
+async function processInput(text){
+  btnEl.disabled=true;
+  if(text.toLowerCase().includes('đặt bàn')||text.toLowerCase().includes('dat ban')){
+    addBubble('bot','📋 Vui lòng điền thông tin bên dưới:');
+    showBookingForm(); btnEl.disabled=false; return;
+  }
+  chatHistory.push({role:'user', content: text});
+  addTyping();
+  try{
+    const res=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'Authorization':'Bearer '+API_KEY
+      },
+      body:JSON.stringify({
+        model:'llama-3.1-8b-instant',
+        messages:[
+          {role:'system', content: SYSTEM_PROMPT},
+          ...chatHistory
+        ]
+      })
+    });
+    const data=await res.json();
+    const reply=data.choices?.[0]?.message?.content||'Xin lỗi, có lỗi xảy ra!';
+    removeTyping();
+    chatHistory.push({role:'assistant', content: reply});
+    addBubble('bot',reply, chatHistory.length<=2?getButtons():[]);
+  }catch(err){
+    removeTyping();
+    addBubble('bot','⚠️ Lỗi kết nối. Vui lòng thử lại!');
+  }
+  btnEl.disabled=false;
+}
+
+addBubble('bot','Xin chào 👋\nChào mừng bạn đến với THE CHILL 🍻\nBạn cần hỗ trợ gì hôm nay?\n👉 Chọn nhanh bên dưới:', getButtons());
+</script>
+</body>
+</html>
